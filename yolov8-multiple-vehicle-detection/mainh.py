@@ -34,12 +34,13 @@ def RGB(event, x, y, flags, param):
 # ------------------------------
 model = YOLO('yolov8s.pt')
 cap = cv2.VideoCapture('tf.mp4')
+out = cv2.VideoWriter('output.mp4', cv2.VideoWriter_fourcc(*'mp4v'), 10, (1020, 500))
 
 with open("coco.txt", "r") as my_file:
     class_list = my_file.read().split("\n")
 
-cv2.namedWindow('RGB')
-cv2.setMouseCallback('RGB', RGB)
+#cv2.namedWindow('RGB')
+#cv2.setMouseCallback('RGB', RGB)
 
 # Use separate trackers per class for stable IDs
 car_tracker = Tracker()
@@ -191,8 +192,8 @@ while True:
         cvzone.putTextRect(frame, 'NO ENTRY - OVER CAPACITY', (10, ENTRY_LINE_Y - 35), 1, 1, colorR=(0, 0, 255))
 
     # Show frame
-    cv2.imshow("RGB", frame)
-    if cv2.waitKey(1) & 0xFF == 27:
+    out.write(frame)
+    if False:
         break
 
 # Final stats
@@ -201,4 +202,4 @@ print(f"Exits:   cars={exits['car']}, buses={exits['bus']}, trucks={exits['truck
 print(f'Final on-bridge count: {len(on_bridge_ids)} | Load: {current_load_tons:.1f} tons')
 
 cap.release()
-cv2.destroyAllWindows()
+out.release()

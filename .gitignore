@@ -1,0 +1,5 @@
+venv/
+web/
+output.mp4
+__pycache__/
+*.pem
