@@ -67,3 +67,11 @@ The server has no display, so the script saves the output to `output.mp4` instea
 
 - It processes a recorded video, not a live feed.
 - Vehicle weights are estimates, and the simple tracker can sometimes change IDs.
+
+## Output
+
+![Vehicle detection output](Screenshot From 2026-12-21 19-46-07.png)
+
+
+
+
