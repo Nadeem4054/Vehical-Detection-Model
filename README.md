@@ -1,185 +1,69 @@
-# YOLOv8 Multiple Vehicle Detection + Smart Bridge Load Control
+# Vehicle Detection and Bridge Load Control on AWS EC2
 
-This project detects and tracks vehicles in a video using YOLOv8 and adds an intelligent bridge control system:
-- It continuously estimates the current load on a bridge.
-- The bridge has a capacity limit of 20 tons.
-- When admitting a new vehicle would exceed the capacity, the system blocks entry (no new vehicles can pass) until enough weight exits.
+A machine learning project deployed on an AWS EC2 Linux (Ubuntu) server. A pre-trained YOLOv8s model detects cars, buses and trucks in a video, tracks them, and estimates the load on a bridge (limit: 20 tons). The processed video is viewed in a web browser on port 8000.
 
-The video feed shows real-time status overlays: current load, capacity, and whether the bridge is OPEN or CLOSED.
+## How it works
 
-### What’s included
-- Vehicle detection (cars, buses, trucks) with YOLOv8
-- Lightweight multi-object tracking to assign stable IDs per vehicle
-- Entry/exit line logic to know when a vehicle enters/leaves the bridge
-- Per-class weight estimates (customizable)
-- Real-time bridge capacity management (default 20 tons)
+1. OpenCV reads the video frame by frame.
+2. YOLOv8s detects vehicles and a tracker gives each one an ID.
+3. Vehicles crossing the entry line add weight; crossing the exit line removes it.
+4. Estimated weights: car 1.5 t, bus 12 t, truck 15 t.
+5. The output shows the current load and whether the bridge is OPEN or CLOSED.
 
----
+## Tech stack
 
-## Quick Start (Beginner Friendly)
+Python, YOLOv8 (Ultralytics), OpenCV, pandas, cvzone, FFmpeg, AWS EC2
 
-1) Install Python 3.9+ (recommended)
+## EC2 setup
 
-2) Create and activate a virtual environment (optional but recommended)
+| Setting | Value |
+|---|---|
+| OS | Ubuntu Server 24.04 LTS |
+| Instance type | t3.medium |
+| Storage | 20 GB |
+| Inbound port 22 | SSH |
+| Inbound port 8000 | View result in browser |
+
+## Deployment steps
+
+Connect to the server:
+
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+ssh -i ml-key.pem ubuntu@<PUBLIC-IP>
 ```
 
-3) Install dependencies
+Install system packages and clone the repository:
+
 ```bash
+sudo apt update && sudo apt install -y git python3-venv libgl1 libglib2.0-0 ffmpeg
+git clone https://github.com/Nadeem4054/Vehical-Detection-Model.git
+cd Vehical-Detection-Model/yolov8-multiple-vehicle-detection
+```
+
+Create a virtual environment and install libraries:
+
+```bash
+python3 -m venv venv && source venv/bin/activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install ultralytics opencv-python pandas cvzone
 ```
 
-4) Run the app
+Run the model and serve the result:
+
 ```bash
-python yolov8-multiple-vehicle-detection/mainh.py
+python mainh.py
+mkdir -p web
+ffmpeg -y -i output.mp4 -c:v libx264 -pix_fmt yuv420p web/result.mp4
+python3 -m http.server 8000 --directory web
 ```
 
-You should see a window with the processed video. Press Esc to quit.
+Open `http://<PUBLIC-IP>:8000/result.mp4` in a browser.
 
----
+## Changes for EC2
 
-## How It Works (Step by Step)
+The server has no display, so the script saves the output to `output.mp4` instead of opening a window.
 
-1. Read a video frame.
-2. Detect objects using YOLOv8.
-3. Keep only vehicles of interest: car, bus, truck.
-4. Track each vehicle across frames to give it a stable ID.
-5. Use two horizontal lines:
-   - Entry line (vehicle enters bridge when crossing this line)
-   - Exit line (vehicle leaves bridge when crossing this line)
-6. When a tracked vehicle crosses the entry line:
-   - Check its estimated weight (based on class) and the current total on-bridge load.
-   - If admitting it keeps the total load <= 20 tons, it is allowed and the load increases.
-   - Otherwise, the bridge is CLOSED for new entries (the vehicle is visually blocked) until weight drops.
-7. When a tracked vehicle crosses the exit line and it was on the bridge, we subtract its weight.
-8. The overlay shows:
-   - OPEN/CLOSED
-   - Current load vs capacity (tons)
-   - A red barrier strip when CLOSED
+## Limitations
 
----
-
-## Flowchart
-
-```mermaid
-flowchart TD
-    A[Start / Read frame] --> B[YOLO detect vehicles]
-    B --> C[Group by class: car/bus/truck]
-    C --> D[Track each class -> stable IDs]
-    D --> E[Compute vehicle center Y]
-    E --> F{Crossed Entry line?}
-    F -- Yes --> G[Would load + vehicle weight <= capacity?]
-    G -- Yes --> H[Allow entry: add ID, increase load]
-    G -- No --> I[Block entry: do NOT add]
-    E --> J{Crossed Exit line?}
-    J -- Yes --> K[If on-bridge: remove ID, decrease load]
-    H --> L[Update overlay]
-    I --> L
-    K --> L
-    L --> M[Draw status OPEN/CLOSED]
-    M --> N[Display frame]
-    N --> A
-```
-
----
-
-## Configuration
-
-Open `yolov8-multiple-vehicle-detection/mainh.py` and look at the top constants:
-
-```python
-CAPACITY_TONS = 20.0
-VEHICLE_WEIGHTS_TONS = {
-    'car': 1.5,
-    'bus': 12.0,
-    'truck': 15.0,
-}
-
-ENTRY_LINE_Y = 184   # Entry line position (in pixels, Y axis)
-EXIT_LINE_Y  = 209   # Exit line position (in pixels, Y axis)
-LINE_TOLERANCE = 8   # Crossing tolerance (pixels)
-```
-
-- **Change capacity**: set `CAPACITY_TONS` to your desired limit.
-- **Adjust weights**: edit `VEHICLE_WEIGHTS_TONS` to better match your environment.
-- **Move lines**: tweak `ENTRY_LINE_Y` and `EXIT_LINE_Y` to match your scene.
-
-Tip: Use the mouse to inspect coordinates in the window if needed (debugging hook exists in code).
-
----
-
-## Files You’ll Touch
-
-- `yolov8-multiple-vehicle-detection/mainh.py`: main app with detection, tracking, and bridge logic
-- `yolov8-multiple-vehicle-detection/tracker.py`: simple multi-object tracker used to keep stable IDs
-- `yolov8-multiple-vehicle-detection/coco.txt`: class labels used by the YOLO model
-- `yolov8-multiple-vehicle-detection/tf.mp4`: sample input video (you can replace it)
-- `yolov8-multiple-vehicle-detection/yolov8s.pt`: YOLOv8 weights file (pretrained)
-
----
-
-## Understanding Entry/Exit and Blocking
-
-- A vehicle is considered “on the bridge” only after it crosses the entry line and is admitted.
-- If admitting a vehicle would exceed the capacity, the system:
-  - Keeps the bridge CLOSED to new entries
-  - Shows a red barrier at the entry line and a message: “NO ENTRY - OVER CAPACITY”
-  - Continues to allow vehicles already on the bridge to exit; once enough weight exits, the bridge reopens automatically.
-
-This is purely a logic/visual block in this demo; it does not physically stop vehicles. In a real system, you’d connect this signal to a hardware barrier.
-
----
-
-## Replace the Input Video (Optional)
-
-- Put your own video file in `yolov8-multiple-vehicle-detection/` and update this line in `mainh.py`:
-```python
-cap = cv2.VideoCapture('tf.mp4')  # change to your filename
-```
-
-For live cameras, pass an index (e.g., `0`) or RTSP URL to `VideoCapture`.
-
----
-
-## Requirements
-
-- Python 3.9+
-- Packages:
-  - `ultralytics` (YOLOv8)
-  - `opencv-python`
-  - `pandas`
-  - `cvzone`
-
-Install via:
-```bash
-pip install ultralytics opencv-python pandas cvzone
-```
-
-If you have a compatible GPU and want acceleration, follow Ultralytics’ docs for CUDA/torch install instructions, then install `ultralytics`.
-
----
-
-## Troubleshooting
-
-- "No module named cv2" → `pip install opencv-python`
-- "No module named ultralytics" → `pip install ultralytics`
-- Video window not showing → some environments (like headless servers) can’t open GUI windows. Run locally or set up a virtual display.
-- Model loads slow on first run → weights are large; after the first load it’s faster.
-- Detections look off → ensure the video resolution fits the scene and lines (`ENTRY_LINE_Y`, `EXIT_LINE_Y`) are placed correctly.
-
----
-
-## What Changed vs Original
-
-- Added real-time bridge capacity logic with a default 20-ton limit.
-- Added per-class weight estimates and gating logic at the entry line.
-- Added OPEN/CLOSED overlay and a red visual barrier when closed.
-- Switched to ID-based entry/exit accounting so load is accurate as vehicles leave.
-
----
-
-## License
-
-This repository builds on YOLOv8 (Ultralytics). Review and respect their license when using the model weights and code.
+- It processes a recorded video, not a live feed.
+- Vehicle weights are estimates, and the simple tracker can sometimes change IDs.
